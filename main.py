@@ -30,9 +30,9 @@ BUY_SLIPPAGE_BPS = 2500
 SELL_SLIPPAGE_BPS = 4000
 QUAL_SIZE = 12_000_000          # 0.012 SOL, just over the 0.01 round-trip bar
 QUAL_TARGET = 26                # round trips to bank for the guardrail
-MAX_MAINS = 3
-RUNNER_TARGET = 5_500_000_000   # max cost in one completion runner
-DIP_TARGET = 2_200_000_000      # max cost in one proven dip
+MAX_MAINS = 2
+RUNNER_TARGET = 3_400_000_000   # max cost in one completion runner
+DIP_TARGET = 1_600_000_000      # max cost in one proven dip
 
 
 class Mint:
@@ -93,6 +93,7 @@ class Bot:
         self.first_slot = None
         self.pending_sell = set()
         self.pending_buy = set()
+        self.main_entries = 0
 
     def mint(self, name, slot):
         m = self.mints.get(name)
@@ -216,16 +217,16 @@ class Bot:
                 if ratio >= 1.15 or ratio <= 0.90 or age > 220:
                     orders.append(self.sell_order(name, holding.token_amount, True, cost))
                 continue
-            bank_at = 1.75 if lane == "runner" else 1.65
+            bank_at = 1.90 if lane == "runner" else 1.65
             if not meta["banked"] and ratio >= bank_at:
                 meta["banked"] = True
                 part = holding.token_amount * 3 // 5
                 orders.append(self.sell_order(name, part, False, cost))
                 continue
             trail = 0.30 if meta["banked"] else 0.45
-            stop = 0.68 if lane == "runner" else 0.70
+            stop = 0.78 if lane == "runner" else 0.80
             stalled = (lane == "runner" and m is not None
-                       and slot - m.peak_real_slot > 450 and ratio < 1.30)
+                       and slot - m.peak_real_slot > 300 and ratio < 1.30)
             if (ratio <= stop or ratio < meta["peak_ratio"] * (1 - trail)
                     or age > 6000 or stalled):
                 orders.append(self.sell_order(name, holding.token_amount, True, cost))
@@ -246,7 +247,7 @@ class Bot:
             target = RUNNER_TARGET if meta["lane"] == "runner" else DIP_TARGET
             if holding.cost_lamports >= target:
                 continue
-            if slot - meta["last_add_slot"] < 20:
+            if slot - meta["last_add_slot"] < 60:
                 continue
             real = curve.real_quote_reserves / SOL
             cost = max(holding.cost_lamports, 1)
@@ -272,15 +273,15 @@ class Bot:
         if curve is None or m.complete or m.entries >= 1:
             return None
         real = curve.real_quote_reserves / SOL
-        if not 22.0 <= real <= 44.0:
+        if not 26.0 <= real <= 40.0:
             return None
         if m.cross16 is None or slot - m.cross16 > 700:
             return None
-        if not 12 <= len(m.buyers) <= 110:
+        if not 18 <= len(m.buyers) <= 110:
             return None
-        if m.sell_ratio() > 0.14:
+        if m.sell_ratio() > 0.08:
             return None
-        if not 0.12 <= m.top_share() <= 0.55:
+        if not 0.15 <= m.top_share() <= 0.45:
             return None
         price = curve.virtual_quote_reserves / max(curve.virtual_token_reserves, 1)
         if m.peak_price and price < m.peak_price * 0.90:
@@ -296,15 +297,15 @@ class Bot:
         if curve is None or m.complete or m.entries >= 2:
             return None
         real = curve.real_quote_reserves / SOL
-        if not 24.0 <= real <= 70.0 or m.peak_real < 38.0:
+        if not 24.0 <= real <= 70.0 or m.peak_real < 45.0:
             return None
-        if len(m.buyers) < 65 or m.top_share() > 0.50:
+        if len(m.buyers) < 90 or m.top_share() > 0.50:
             return None
         price = curve.virtual_quote_reserves / max(curve.virtual_token_reserves, 1)
         if not m.peak_price:
             return None
         dip = 1.0 - price / m.peak_price
-        if not 0.16 <= dip <= 0.42:
+        if not 0.20 <= dip <= 0.38:
             return None
         if m.new_buyers(slot, 900) < 12:
             return None
@@ -321,9 +322,9 @@ class Bot:
         caps = state.hello["caps"]
         mains = sum(1 for x in self.meta.values() if x["lane"] != "qual")
         slots_free = caps["max_open_positions"] - state.committed_position_count()
-        if slots_free <= 0 or mains >= MAX_MAINS:
+        if slots_free <= 0 or mains >= MAX_MAINS or self.main_entries >= 3:
             return budget
-        if self.equity(state) < 5_500_000_000:
+        if self.equity(state) < 8_600_000_000:
             return budget
         cands = []
         for name in touched:
@@ -354,6 +355,7 @@ class Bot:
             }
             orders.append(self.buy_order(name, amount))
             budget -= amount
+            self.main_entries += 1
             slots_free -= 1
             mains += 1
         return budget

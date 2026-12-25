@@ -18,8 +18,9 @@ fees. No real funds are traded.
 - Proven dips: curves with many distinct buyers and a high peak reserve,
   down 16-42% from peak and recovering on fresh buyers.
 - Qualifiers: tiny 0.012 SOL round trips to clear the 20-coin guardrail.
-- Exits bank 60% of a winner at +65-75%, trail the rest, stop losers near
-  -30%, and leave a runner whose reserves stall.
+- Exits bank 60% of a winner at +65-90%, trail the rest, stop losers near
+  -20%, and leave a runner whose reserves stall. At most three main
+  positions are opened, and none once equity falls below 8.6 SOL.
 
 Sizing respects the 1%-of-real-reserve order cap, the 5-position cap, and
 roughly 125 bps of curve fees a side plus transaction fees. Decisions use
